@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+/* Tokens da marca — os mesmos hex já usados em TEMAS (data/revista.js) e no
+   PortalLateral.jsx, centralizados aqui pra gerar utilitários Tailwind (bg-roxo,
+   text-laranja, font-titulo...) em vez de espalhar hex soltos pelas telas. */
+@theme {
+  --color-roxo: #7e14ff;
+  --color-roxo-forte: #a855f7;
+  --color-laranja: #fb8500;
+  --color-laranja-forte: #ffb703;
+  --color-fundo: #0a0a12;
+  --font-titulo: "Fraunces", serif;
+  --font-corpo: "Atkinson Hyperlegible", sans-serif;
+}
+
+html, body, #root {
+  margin: 0;
+  min-height: 100svh;
+}
+
+body {
+  font-family: var(--font-corpo);
+  /* Sem isso, o body ficava branco (padrão do navegador) — o cabeçalho da
+     Home é transparente/blur de propósito, então ele "embaça" o que estiver
+     atrás dele; sem fundo escuro aqui, no topo da página (antes de rolar até
+     sobrepor o banner) o embaçado mostrava o branco do body por trás. */
+  background-color: var(--color-fundo);
+}
+
+@keyframes girar-horario {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes girar-antihorario {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes piscar {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 1; }
+}
+
+@keyframes balancar {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-14deg); }
+  75% { transform: rotate(14deg); }
+}
+
+/* Cartão do portal (PortalReal.jsx) sendo sugado pro buraco de minhoca ao
+   clicar no PortalLateral.jsx — --dx-sugar/--rot-sugar vêm calculados em JS
+   a partir da posição real do botão lateral na tela (ver Leitor.jsx). */
+@keyframes sugar-cartao {
+  to { transform: translateX(var(--dx-sugar, 70vw)) rotate(var(--rot-sugar, 35deg)) scale(0.15); opacity: 0; }
+}
+
+/* Reverso do sugar-cartao: o cartão do tema novo entra vindo do lado oposto
+   de onde o anterior foi sugado. */
+@keyframes entrar-cartao {
+  from {
+    transform: translateX(calc(var(--dx-sugar, 70vw) * -1)) rotate(calc(var(--rot-sugar, 35deg) * -1)) scale(0.15);
+    opacity: 0;
+  }
+  to { transform: translateX(0) rotate(0) scale(1); opacity: 1; }
+}
+
+/* Cartão "resistindo" enquanto o mouse/foco está no PortalLateral — como se
+   estivesse sendo puxado pro buraco. Usa `translate` (não `transform`) de
+   propósito, pra não brigar com o tilt 3D do cartão, que usa `transform`. */
+@keyframes resistir-puxao {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -3px 1px; }
+  50% { translate: 2px -2px; }
+  75% { translate: -2px -1px; }
+}

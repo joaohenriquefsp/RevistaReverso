@@ -1,0 +1,293 @@
+/* Portado o mais fielmente possível de portal-wormhole.html (protótipo de
+   referência do usuário) — malha do vórtice, mist, planetas sendo sugados.
+   CSS puro (não Tailwind) de propósito: a intrincada matemática de calc()
+   com --sz/--vel e os seletores :nth-child dos planetas/poeira ficariam
+   ilegíveis e frágeis como classes utilitárias arbitrárias. Classes
+   prefixadas `pw-` (portal wormhole) pra não colidir com nada do resto do
+   site. As cores (--linhas/--glow/--glow-forte/--orb/--orb-luz/--bg) e o
+   tamanho (--sz) vêm via `style` inline do PortalLateral.jsx, por tema. */
+
+.pw-portal-lateral {
+  --vel: 1; /* multiplicador de velocidade das animações internas — <1 = mais rápido */
+  position: fixed;
+  top: 50%;
+  right: 0;
+  width: var(--sz);
+  height: var(--sz);
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pw-portal-lateral:hover,
+.pw-portal-lateral:focus-visible {
+  --vel: 0.32;
+}
+
+.pw-portal-lateral:focus-visible {
+  outline: 2px solid var(--glow-forte);
+  outline-offset: 6px;
+}
+
+/* Tema infanto-juvenil: portal espelhado pra lateral esquerda. */
+.pw-portal-lateral--espelhado {
+  right: auto;
+  left: 0;
+  transform: translateY(-50%) scaleX(-1);
+}
+
+/* Precisa de overflow:hidden pra conter o .pw-mist e a sombra do .pw-hide-orb
+   (bem maiores que a caixa) — o corte em si nunca aparece porque o
+   mask-image já dissolve tudo bem antes de chegar na borda. */
+.pw-funil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform: rotate(-90deg) scale(1);
+  transition: transform 0.35s ease;
+  -webkit-mask-image: radial-gradient(circle, #000 42%, rgba(0, 0, 0, 0.5) 60%, transparent 82%);
+  mask-image: radial-gradient(circle, #000 42%, rgba(0, 0, 0, 0.5) 60%, transparent 82%);
+}
+
+.pw-portal-lateral:hover .pw-funil,
+.pw-portal-lateral:focus-visible .pw-funil {
+  transform: rotate(-90deg) scale(1.08);
+}
+
+/* Malha do espaço-tempo (SVG, cores via currentColor). */
+.pw-vortex {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  color: var(--linhas);
+  transition: color 1s ease;
+}
+
+.pw-vortex svg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6%;
+  width: 88%;
+  margin: auto;
+  opacity: 0.26;
+  transition: opacity 0.35s ease;
+}
+
+.pw-portal-lateral:hover .pw-vortex,
+.pw-portal-lateral:focus-visible .pw-vortex {
+  color: var(--glow-forte);
+  transition-duration: 0.35s;
+}
+
+.pw-portal-lateral:hover .pw-vortex svg,
+.pw-portal-lateral:focus-visible .pw-vortex svg {
+  opacity: 0.55;
+}
+
+/* Horizonte de eventos (glow da boca do buraco). */
+.pw-mist {
+  position: absolute;
+  width: 140%;
+  height: 200%;
+  bottom: -6%;
+  left: -20%;
+  box-shadow: inset 0 0 calc(var(--sz) / 6) calc(var(--sz) / 10) var(--glow);
+  border-radius: calc(var(--sz) / 2);
+  transition: box-shadow 1s ease;
+}
+
+.pw-portal-lateral:hover .pw-mist,
+.pw-portal-lateral:focus-visible .pw-mist {
+  box-shadow: inset 0 0 calc(var(--sz) / 4) calc(var(--sz) / 7) var(--glow-forte);
+  transition-duration: 0.35s;
+}
+
+.pw-orbs {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+/* Ícones contra-rotacionados pra não ficarem de lado dentro do funil deitado. */
+.pw-orb .pw-icone {
+  transform: rotate(90deg);
+}
+
+/* Planetas sendo sugados. */
+.pw-orb {
+  position: absolute;
+  width: calc(var(--sz) / 6);
+  height: calc(var(--sz) / 6);
+  background: radial-gradient(circle at 32% 28%, var(--orb-luz) 0%, var(--orb) 42%, #1a1a1a 130%);
+  background: radial-gradient(circle at 32% 28%, var(--orb-luz) 0%, var(--orb) 42%, color-mix(in srgb, var(--orb) 55%, #000) 100%);
+  box-shadow:
+    0 -2px 12px -3px var(--orb),
+    inset 8px -4px 2px 0 #fff2,
+    inset 0 0 12px 0 #fff5,
+    inset 0 6px 12px -6px #0008,
+    inset 0 32px 12px -12px #0003;
+  border-radius: 100%;
+  left: 0;
+  right: 0;
+  margin: auto;
+  bottom: 20%;
+  opacity: 0;
+  --startX: calc(-0.6 * var(--sz));
+  --startY: 0;
+  --offset: 0s;
+  animation:
+    pw-orbita-x calc(12s * var(--vel, 1)) cubic-bezier(0.11, 0, 0.5, 0) infinite,
+    pw-orbita-y calc(12s * var(--vel, 1)) cubic-bezier(0.64, 0, 0.92, 0) infinite;
+  animation-delay: var(--offset);
+}
+
+.pw-orb .pw-icone {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--sz) / 11);
+  filter: drop-shadow(0 2px 3px #0006);
+  user-select: none;
+}
+
+/* Anel de um dos planetas, tipo Saturno. */
+.pw-orb.pw-aneis::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 150%;
+  height: 34%;
+  left: -25%;
+  border: 2px solid var(--orb-luz);
+  border: 2px solid color-mix(in srgb, var(--orb-luz) 70%, transparent);
+  border-radius: 100%;
+  transform: rotate(-18deg);
+}
+
+.pw-orb:nth-child(2) {
+  --startX: calc(0.6 * var(--sz));
+  --offset: calc(2s * var(--vel, 1));
+}
+.pw-orb:nth-child(3) {
+  --startX: calc(-0.3 * var(--sz));
+  --startY: calc(-0.3 * var(--sz));
+  --offset: calc(4s * var(--vel, 1));
+}
+.pw-orb:nth-child(4) {
+  --startX: calc(0.3 * var(--sz));
+  --startY: calc(-0.3 * var(--sz));
+  --offset: calc(6s * var(--vel, 1));
+}
+.pw-orb:nth-child(5) {
+  --startX: calc(-0.6 * var(--sz));
+  --startY: calc(-0.15 * var(--sz));
+  --offset: calc(8s * var(--vel, 1));
+}
+.pw-orb:nth-child(6) {
+  --startX: calc(0.6 * var(--sz));
+  --startY: calc(-0.15 * var(--sz));
+  --offset: calc(10s * var(--vel, 1));
+}
+
+/* Poeira estelar orbitando cada planeta. */
+.pw-dot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  bottom: 0;
+  margin: auto;
+  width: 2px;
+  height: 1px;
+  background: #fff;
+  transform-origin: 0 -36px;
+  box-shadow: 0 0 4px 1px #fff;
+  animation:
+    pw-poeira calc(10s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(6s * var(--vel, 1)) ease-in-out infinite;
+}
+.pw-dot:nth-child(2) {
+  animation:
+    pw-poeira calc(12s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(5s * var(--vel, 1)) ease-in-out infinite;
+  animation-delay: calc(-2s * var(--vel, 1));
+  scale: 0.8;
+}
+.pw-dot:nth-child(3) {
+  animation:
+    pw-poeira calc(8s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(4s * var(--vel, 1)) ease-in-out infinite;
+  animation-delay: calc(-6s * var(--vel, 1));
+  animation-direction: reverse;
+  scale: 0.7;
+}
+.pw-dot:nth-child(4) {
+  animation:
+    pw-poeira calc(22s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(5s * var(--vel, 1)) ease-in-out infinite;
+  animation-delay: calc(-5s * var(--vel, 1));
+}
+.pw-dot:nth-child(5) {
+  animation:
+    pw-poeira calc(8s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(3.4s * var(--vel, 1)) ease-in-out infinite;
+  animation-delay: calc(-1s * var(--vel, 1));
+  animation-direction: reverse;
+  scale: 0.76;
+}
+.pw-dot:nth-child(6) {
+  animation:
+    pw-poeira calc(8.6s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(3.4s * var(--vel, 1)) ease-in-out infinite;
+  animation-delay: calc(-2s * var(--vel, 1));
+  scale: 0.8;
+}
+.pw-dot:nth-child(7) {
+  animation:
+    pw-poeira calc(9.2s * var(--vel, 1)) linear infinite,
+    pw-poeira-2 calc(3.4s * var(--vel, 1)) ease-in-out infinite;
+  animation-delay: calc(-3s * var(--vel, 1));
+  animation-direction: reverse;
+  scale: 0.9;
+}
+
+@keyframes pw-poeira {
+  to { rotate: 360deg; }
+}
+@keyframes pw-poeira-2 {
+  50% { translate: 0 -16px; }
+  100% { translate: 0 0; }
+}
+
+/* Fase de movimento alongada (0→35% do ciclo) pra entrada ser bem visível. */
+@keyframes pw-orbita-x {
+  0% { translate: var(--startX) var(--startY); }
+  35% { translate: 0 0; }
+  100% { translate: 0 0; }
+}
+@keyframes pw-orbita-y {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  6% { opacity: 1; }
+  35% { transform: translateY(calc(0.3 * var(--sz))) scale(0.45); opacity: 0; }
+  100% { transform: translateY(calc(0.3 * var(--sz))) scale(0.45); opacity: 0; }
+}
+
+/* Máscara que "engole" as orbs conforme afundam — sem border-radius: só o
+   degradê (blur) esconde a borda, nada de moldura fechando o funil numa
+   forma. --bg vem do corFundo do tema atual (Leitor.jsx). */
+.pw-hide-orb {
+  position: absolute;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  box-shadow: inset 0 calc(0.78 * var(--sz)) calc(0.08 * var(--sz)) calc(-0.18 * var(--sz)) var(--bg);
+  transition: box-shadow 1s ease;
+}
