@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import 'photoswipe/style.css'
 import { caminhoPagina, PAGINAS_GRATIS, TEMAS } from '../data/revista.js'
@@ -8,74 +8,98 @@ import Pagina from '../components/Leitor/Pagina.jsx'
 import Controles from '../components/Leitor/Controles.jsx'
 import Progresso from '../components/Leitor/Progresso.jsx'
 import Paywall from '../components/Leitor/Paywall.jsx'
-import PortalReal from '../components/Portal/PortalReal.jsx'
 import PortalLateral from '../components/Portal/PortalLateral.jsx'
 import FundoAdulto from '../components/Decor/FundoAdulto.jsx'
 import FundoInfantil from '../components/Decor/FundoInfantil.jsx'
 
-// A última página é sempre um spread sozinho — não só "quando sobra" pra
-// totais ímpares, como seria o padrão de parear a partir da 2. Isso importa
-// porque a última página é sempre o wormhole (`ehSpreadDoPortal`, mais
-// abaixo): sem essa garantia, num total ímpar (caso do infanto-juvenil, 7
-// páginas) ela ficaria agrupada com a penúltima e essa penúltima nunca
-// apareceria de verdade (o wormhole substitui o spread inteiro por
-// `PortalReal`). Não muda nada pra totais pares (o adulto, 26 páginas, já
-// termina sozinho nesse caso).
-function construirSpreads(total) {
-  const spreads = [[1]]
-  for (let n = 2; n < total; n += 2) {
-    spreads.push(n + 1 < total ? [n, n + 1] : [n])
+// Ordem de leitura de um tema completo (58 páginas do PDF de origem), com UM
+// ajuste em relação à ordem bruta do PDF: a capa do OUTRO lado (a última
+// página do PDF) é adiantada pra logo depois do wormhole, em vez de aparecer
+// só no fim — assim quem cruza já é recebido pela capa do lado novo, como
+// abrir uma revista de verdade, e a leitura termina na última matéria (sem
+// repetir a capa duas vezes). Ex. (total=58): 1..27, 28,29,30,31 (wormhole),
+// 58 (capa adiantada), 32..57.
+function construirOrdemLeitura(total) {
+  const meio = total / 2
+  const ordem = []
+  for (let n = 1; n <= meio - 2; n += 1) ordem.push(n)
+  ordem.push(meio - 1, meio, meio + 1, meio + 2)
+  ordem.push(total)
+  for (let n = meio + 3; n <= total - 1; n += 1) ordem.push(n)
+  return ordem
+}
+
+// Agrupa a ordem de leitura em spreads (aberturas duplas). As duas capas (a
+// própria, no início, e a do outro lado, logo após o wormhole) sempre ficam
+// sozinhas — nunca lado a lado com uma página de conteúdo — o resto é
+// pareado normalmente 2 a 2.
+function construirSpreads(ordem, total) {
+  const solo = new Set([1, total])
+  const spreads = []
+  let i = 0
+  while (i < ordem.length) {
+    if (solo.has(ordem[i]) || i + 1 >= ordem.length || solo.has(ordem[i + 1])) {
+      spreads.push([ordem[i]])
+      i += 1
+    } else {
+      spreads.push([ordem[i], ordem[i + 1]])
+      i += 2
+    }
   }
-  spreads.push([total])
   return spreads
 }
 
-// Dimensão real das imagens extraídas do PDF (ver ARQUITETURA.md) — evita ter
-// que carregar cada página só pra descobrir o tamanho antes de montar a galeria.
+// Dimensão real das imagens extraídas dos PDFs (ver ARQUITETURA.md) — evita
+// ter que carregar cada página só pra descobrir o tamanho antes de montar a
+// galeria.
 const LARGURA_PAGINA = 1200
 const ALTURA_PAGINA = 1697
 
 export default function Leitor() {
   const { tema: temaId } = useParams()
   const navigate = useNavigate()
-  const location = useLocation()
   const { autenticado, assinante } = useAuth()
   const tema = TEMAS[temaId]
   const outroTemaId = temaId === 'adulto' ? 'infantil' : 'adulto'
   const outroTema = TEMAS[outroTemaId]
-  const spreads = useMemo(() => (tema ? construirSpreads(tema.totalPaginas) : []), [tema])
-  // Guardado uma vez, não recalculado a cada render — precisa valer pra
-  // sessão inteira de leitura (ver `inverterNavegacao` abaixo), não só na
-  // primeira tela depois da travessia.
-  const [entrouPeloMeio] = useState(() => Boolean(location.state?.entrarPeloMeio))
-  const [indice, setIndice] = useState(() => (tema && entrouPeloMeio ? spreads.length - 1 : 0))
-  const [direcao, setDirecao] = useState(1)
+  const spreads = useMemo(
+    () => (tema ? construirSpreads(construirOrdemLeitura(tema.totalPaginas), tema.totalPaginas) : []),
+    [tema],
+  )
 
-  // Regra simétrica pros dois temas: ao entrar atravessando o portal (não
-  // pela própria capa), a travessia te deixa no wormhole (último spread) e
-  // "continuar lendo" o conteúdo ainda não visto é ir DIMINUINDO o índice —
-  // terminando na capa do tema em que você chegou. "Avançar" sempre entra
-  // pela direita (`irPara(..., true)`), mesmo com o índice diminuindo — é
-  // por isso que `irPara` recebe a direção explícita, não inferida
-  // comparando os índices. Fora daqui (entrando por qualquer capa direto,
-  // sem atravessar), tudo continua normal, crescente, terminando no
-  // wormhole — nenhuma mudança nesse caso.
-  const inverterNavegacao = entrouPeloMeio
+  // Cada tema agora é uma leitura completa e independente (58 páginas do PDF
+  // correspondente, capa a capa) — o wormhole fica no meio, não mais no fim.
+  // As 4 páginas centrais (pág. total/2-1 .. total/2+2) já vêm prontas do PDF
+  // como imagens comuns (inclusive as de cabeça pra baixo, de propósito) —
+  // não precisa compor nem girar nada em código. As duas viradas ao redor do
+  // wormhole (indo e voltando) são as únicas que exigem o botão do portal em
+  // vez da seta normal, com a mesma animação de sucção/entrada de sempre.
+  const indicePortalIndo = useMemo(
+    () => spreads.findIndex((s) => s.length === 2 && s[0] === tema.totalPaginas / 2 - 1),
+    [spreads, tema],
+  )
+  const indicePortalVoltando = indicePortalIndo + 1
+  const [indice, setIndice] = useState(0)
+  const [direcao, setDirecao] = useState(1)
   const touchStartX = useRef(null)
 
-  // Cartão do portal (PortalReal.jsx): a travessia agora é só o botão lateral
-  // (PortalLateral.jsx) — sem overlay full-screen, a animação acontece no
-  // próprio cartão. `entrarPeloMeio` marca que acabamos de atravessar; nesse
-  // caso o cartão já nasce animando "entra", vindo do lado oposto de onde
-  // `outroTemaId` (o tema de onde viemos, já que só existem dois) sugou o
-  // anterior — sem valor de pixel real pra reaproveitar (a página remontou
-  // numa rota nova), usa uma distância fixa em vw, igual o fallback do
-  // próprio protótipo de referência (`var(--dx-sugar, 70vw)`).
-  const cardRef = useRef(null)
-  const [animacaoCartao, setAnimacaoCartao] = useState(() => (location.state?.entrarPeloMeio ? 'entra' : null))
+  // Depois de cruzar o meio (índice > indicePortalIndo), o visual (fundo,
+  // cores, decoração) passa a ser o do outro tema — mesmo que as imagens
+  // continuem vindo da MESMA pasta/PDF de origem (`temaId`, nunca muda).
+  // `ladoVisual` só controla estilo; `tema.tema` (a pasta) é sempre `temaId`.
+  const cruzouPortal = indice > indicePortalIndo
+  const ladoVisualId = cruzouPortal ? outroTemaId : temaId
+  const temaVisual = TEMAS[ladoVisualId]
+
+  // Animação de atravessar o portal: reaproveita a mesma sucção/entrada de
+  // sempre, só que agora aplicada ao spread normal (duas `Pagina`), não a um
+  // cartão hardcoded — a virada 28→29→30→31 já é a arte real dos dois lados.
+  const spreadRef = useRef(null)
+  const [animacaoCruzamento, setAnimacaoCruzamento] = useState(null) // null | 'sugado' | 'entra'
+  const [indiceDestinoCruzamento, setIndiceDestinoCruzamento] = useState(null)
   const [resistindo, setResistindo] = useState(false)
-  const [dxSugar, setDxSugar] = useState(outroTemaId === 'adulto' ? '90vw' : '-90vw')
-  const [rotSugar, setRotSugar] = useState(outroTemaId === 'adulto' ? '35deg' : '-35deg')
+  const [dxSugar, setDxSugar] = useState('90vw')
+  const [rotSugar, setRotSugar] = useState('35deg')
 
   useEffect(() => {
     if (!tema) navigate('/', { replace: true })
@@ -102,10 +126,6 @@ export default function Leitor() {
 
   if (!tema) return null
 
-  // `avancando` diz de que lado a página nova deve entrar na animação —
-  // precisa ser explícito (não inferido comparando os índices) porque, com
-  // `inverterNavegacao`, avançar de verdade é diminuir o índice — a
-  // comparação bruta acertaria a direção errada.
   function irPara(destino, avancando) {
     const alvo = Math.min(Math.max(destino, 0), spreads.length - 1)
     if (alvo === indice) return
@@ -128,67 +148,74 @@ export default function Leitor() {
   }
 
   const spreadAtual = spreads[indice]
-  const chegouAoFim = indice === spreads.length - 1
   const bloqueado = !assinante && spreadAtual[0] > PAGINAS_GRATIS
+  const naPortaDoWormholeIndo = indice === indicePortalIndo
+  const naPortaDoWormholeVoltando = indice === indicePortalVoltando
 
+  // As duas viradas ao redor do wormhole (indo pro outro lado e voltando)
+  // exigem o botão do portal em vez da seta normal — todas as outras são
+  // navegação comum.
   function avancar() {
-    irPara(indice + (inverterNavegacao ? -1 : 1), true)
+    if (naPortaDoWormholeIndo || animacaoCruzamento) return
+    irPara(indice + 1, true)
   }
 
   function voltar() {
-    irPara(indice + (inverterNavegacao ? 1 : -1), false)
+    if (naPortaDoWormholeVoltando || animacaoCruzamento) return
+    irPara(indice - 1, false)
   }
 
-  const podeAvancar = inverterNavegacao ? indice > 0 : indice < spreads.length - 1
-  const podeVoltar = inverterNavegacao ? indice < spreads.length - 1 : indice > 0
+  const podeAvancar = indice < spreads.length - 1 && !naPortaDoWormholeIndo
+  const podeVoltar = indice > 0 && !naPortaDoWormholeVoltando
 
-  // O indicador de progresso (bolinhas) precisa acender sempre andando pra
-  // direita conforme o usuário avança — com `inverterNavegacao`, o `indice`
-  // bruto diminui, então a posição visual é o espelho dele.
-  const posicaoVisual = inverterNavegacao ? spreads.length - 1 - indice : indice
-
-  // Chamado pelo PortalLateral com a posição real dele na tela (a única
-  // informação que ele sabe) — mede a posição do cartão aqui e calcula a
-  // distância entre os dois, igual o protótipo de referência faz.
-  function handleAtravessar(rectPortal) {
-    if (animacaoCartao) return
-    const rectCartao = cardRef.current.getBoundingClientRect()
-    const dx = rectPortal.left + rectPortal.width / 2 - (rectCartao.left + rectCartao.width / 2)
+  // Chamado pelo PortalLateral (dos dois lados: indo ou voltando) com a
+  // posição real dele na tela — mede a posição do spread atual aqui e
+  // calcula a distância entre os dois, igual o protótipo de referência faz.
+  function iniciarCruzamento(rectPortal, indiceDestino) {
+    const rectSpread = spreadRef.current.getBoundingClientRect()
+    const dx = rectPortal.left + rectPortal.width / 2 - (rectSpread.left + rectSpread.width / 2)
     setDxSugar(`${dx}px`)
     setRotSugar(dx >= 0 ? '35deg' : '-35deg')
     setResistindo(false)
-    setAnimacaoCartao('sugado')
+    setIndiceDestinoCruzamento(indiceDestino)
+    setAnimacaoCruzamento('sugado')
+  }
+
+  function handleAtravessarIndo(rectPortal) {
+    if (animacaoCruzamento || !naPortaDoWormholeIndo) return
+    iniciarCruzamento(rectPortal, indicePortalVoltando)
+  }
+
+  function handleAtravessarVoltando(rectPortal) {
+    if (animacaoCruzamento || !naPortaDoWormholeVoltando) return
+    iniciarCruzamento(rectPortal, indicePortalIndo)
   }
 
   function aoComecarResistir() {
-    if (!animacaoCartao) setResistindo(true)
+    if (!animacaoCruzamento) setResistindo(true)
   }
 
   function aoPararResistir() {
     setResistindo(false)
   }
 
-  // `sugar-cartao` termina com o cartão fora da tela — só então troca de
-  // tema (a rota nova já nasce com `animacaoCartao: 'entra'`, ver acima).
-  // `entrar-cartao` termina com o cartão de volta ao centro — some o estado.
-  function aoTerminarAnimacaoCartao(nomeAnimacao) {
+  // `sugar-cartao` termina com o spread fora da tela — só então avança de
+  // verdade pro outro lado do wormhole (já com o visual do outro tema).
+  // `entrar-cartao` termina com o spread novo de volta ao centro — some o
+  // estado da animação.
+  function aoTerminarAnimacaoCruzamento(nomeAnimacao) {
     if (nomeAnimacao === 'sugar-cartao') {
-      navigate(`/leitor/${outroTemaId}`, { state: { entrarPeloMeio: true }, replace: true })
+      setDirecao(indiceDestinoCruzamento > indice ? 1 : -1)
+      setIndice(indiceDestinoCruzamento)
+      setAnimacaoCruzamento('entra')
     } else if (nomeAnimacao === 'entrar-cartao') {
-      setAnimacaoCartao(null)
+      setAnimacaoCruzamento(null)
     }
   }
 
   // Só as páginas que o usuário já pode ler entram na galeria de zoom — senão
   // as setas de "próxima" do PhotoSwipe dariam acesso a conteúdo bloqueado.
   const spreadsVisiveis = assinante ? spreads : spreads.filter((s) => s[0] <= PAGINAS_GRATIS)
-
-  // Mesma lógica de `avancar`/`voltar`: com `inverterNavegacao`, a ordem de
-  // leitura é o inverso da ordem natural do array — as setas nativas do
-  // PhotoSwipe só andam pra frente/trás dentro do array que a gente entrega,
-  // então basta entregar ele já na ordem certa (sem precisar ensinar o
-  // PhotoSwipe sobre essa regra).
-  const spreadsParaZoom = inverterNavegacao ? [...spreadsVisiveis].reverse() : spreadsVisiveis
 
   function carregarImagem(src) {
     return new Promise((resolve) => {
@@ -198,24 +225,8 @@ export default function Leitor() {
     })
   }
 
-  // O último spread de cada tema é sempre a mesma arte do portal (pág. 26 do
-  // adulto + pág. 7 do infanto-juvenil, o mesmo par que o PortalReal.jsx
-  // mostra na tela normal) — não é "a última página deste tema sozinha".
-  function ehSpreadDoPortal(spread) {
-    return spread.length === 1 && spread[0] === tema.totalPaginas
-  }
-
-  // Só o spread do portal inverte — não as páginas normais de leitura, que
-  // continuam sempre legíveis nos dois temas. Quando lido pelo lado
-  // infanto-juvenil, o spread do portal (as duas artes juntas,
-  // adulto+infanto-juvenil) aparece de cabeça pra baixo — a ideia física do
-  // tête-bêche, é o ponto em que a revista "vira". A navegação (seta de
-  // "próxima") não muda em nada, sempre pra direita nos dois temas.
   async function comporSpread(spread) {
-    const portal = ehSpreadDoPortal(spread)
-    const srcs = portal
-      ? [caminhoPagina('adulto', TEMAS.adulto.totalPaginas), caminhoPagina('infantil', TEMAS.infantil.totalPaginas)]
-      : spread.map((numero) => caminhoPagina(tema.tema, numero))
+    const srcs = spread.map((numero) => caminhoPagina(tema.tema, numero))
 
     if (srcs.length === 1) {
       return { src: srcs[0], width: LARGURA_PAGINA, height: ALTURA_PAGINA }
@@ -226,25 +237,14 @@ export default function Leitor() {
     canvas.width = LARGURA_PAGINA * imagens.length
     canvas.height = ALTURA_PAGINA
     const ctx = canvas.getContext('2d')
-
-    // Gira o spread INTEIRO 180° (não cada folha isolada): assim as duas
-    // metades trocam de lado entre si e cada uma fica de cabeça pra baixo,
-    // exatamente como viraria a folha física.
-    const inverterPortal = portal && tema.tema === 'infantil'
-    if (inverterPortal) {
-      ctx.save()
-      ctx.translate(canvas.width, canvas.height)
-      ctx.rotate(Math.PI)
-    }
     imagens.forEach((img, i) => ctx.drawImage(img, i * LARGURA_PAGINA, 0, LARGURA_PAGINA, ALTURA_PAGINA))
-    if (inverterPortal) ctx.restore()
 
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
     return { src: URL.createObjectURL(blob), width: canvas.width, height: ALTURA_PAGINA, montado: true }
   }
 
   async function handleAmpliar(spreadClicado) {
-    const indiceInicial = spreadsParaZoom.indexOf(spreadClicado)
+    const indiceInicial = spreadsVisiveis.indexOf(spreadClicado)
 
     // Placeholder de cada slide: se for dupla, mostra só a primeira folha (já
     // conhecida, sem esperar nada) até ser substituída pela versão juntada.
@@ -253,11 +253,8 @@ export default function Leitor() {
     // porque a composição pode terminar enquanto o usuário está em outro
     // slide, e nesse caso o refresh precisa ficar pendente pra próxima vez
     // que ele voltar aqui, em vez de nunca mais acontecer.
-    const dataSource = spreadsParaZoom.map((spread) => {
-      // O spread do portal também "conta" como página única aqui, mas não
-      // está pronto — precisa ser composto com a arte dos dois temas (e,
-      // no infanto-juvenil, invertida — ver comporSpread).
-      const jaCorreto = spread.length === 1 && !ehSpreadDoPortal(spread)
+    const dataSource = spreadsVisiveis.map((spread) => {
+      const jaCorreto = spread.length === 1
       return {
         spread,
         pronto: jaCorreto,
@@ -332,14 +329,19 @@ export default function Leitor() {
     visualizador.init()
   }
 
+  // `tema.tema` (a pasta/PDF de origem) nunca muda — só o acento visual
+  // (corDestaque/título usados pra moldura e alt text) acompanha o lado em
+  // que a página realmente está, depois de cruzar o meio.
+  const temaParaPagina = { ...temaVisual, tema: tema.tema }
+
   return (
     <div
       className="isolate relative flex min-h-svh flex-col items-center justify-center gap-6 overflow-hidden px-4 py-8"
-      style={{ backgroundColor: tema.corFundo, color: tema.corTexto }}
+      style={{ backgroundColor: temaVisual.corFundo, color: temaVisual.corTexto }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      {temaId === 'adulto' ? <FundoAdulto universo3d universoInterativo={false} /> : <FundoInfantil />}
+      {ladoVisualId === 'adulto' ? <FundoAdulto universo3d universoInterativo={false} /> : <FundoInfantil />}
 
       <Link to="/" className="absolute top-4 left-4 text-sm opacity-60 transition hover:opacity-100">
         ← Voltar
@@ -352,13 +354,24 @@ export default function Leitor() {
         {autenticado ? 'Minha conta' : 'Entrar'}
       </Link>
 
-      {chegouAoFim && !bloqueado && (
+      {naPortaDoWormholeIndo && !bloqueado && !animacaoCruzamento && (
         <PortalLateral
           tema={temaId}
           corFundo={tema.corFundo}
           rotulo={`Ir para o ${outroTema.titulo}`}
-          espelhado={entrouPeloMeio}
-          onAtravessar={handleAtravessar}
+          onAtravessar={handleAtravessarIndo}
+          aoComecarResistir={aoComecarResistir}
+          aoPararResistir={aoPararResistir}
+        />
+      )}
+
+      {naPortaDoWormholeVoltando && !bloqueado && !animacaoCruzamento && (
+        <PortalLateral
+          tema={outroTemaId}
+          corFundo={outroTema.corFundo}
+          rotulo={`Voltar para o ${tema.titulo}`}
+          espelhado
+          onAtravessar={handleAtravessarVoltando}
           aoComecarResistir={aoComecarResistir}
           aoPararResistir={aoPararResistir}
         />
@@ -374,37 +387,40 @@ export default function Leitor() {
           transition={{ duration: 0.25 }}
         >
           {bloqueado ? (
-            <Paywall corDestaque={tema.corDestaque} />
-          ) : chegouAoFim ? (
-            <PortalReal
-              ref={cardRef}
-              tremendo={resistindo}
-              animacao={animacaoCartao}
-              dxSugar={dxSugar}
-              rotSugar={rotSugar}
-              aoTerminarAnimacao={aoTerminarAnimacaoCartao}
-              invertida={temaId === 'infantil'}
-            />
+            <Paywall corDestaque={temaVisual.corDestaque} />
           ) : (
-            spreadAtual.map((numero, i) => (
-              <Pagina
-                key={numero}
-                tema={tema}
-                numero={numero}
-                total={tema.totalPaginas}
-                posicao={spreadAtual.length === 1 ? 'unica' : i === 0 ? 'esquerda' : 'direita'}
-                aoAmpliar={() => handleAmpliar(spreadAtual)}
-              />
-            ))
+            <div
+              ref={spreadRef}
+              onAnimationEnd={(e) => aoTerminarAnimacaoCruzamento(e.animationName)}
+              className={`flex items-stretch justify-center ${
+                animacaoCruzamento === 'sugado'
+                  ? 'animate-[sugar-cartao_0.5s_cubic-bezier(0.55,0,1,0.45)_forwards]'
+                  : animacaoCruzamento === 'entra'
+                    ? 'animate-[entrar-cartao_0.5s_cubic-bezier(0,0.55,0.45,1)_forwards]'
+                    : ''
+              } ${resistindo ? 'animate-[resistir-puxao_0.18s_ease-in-out_infinite]' : ''}`}
+              style={{ '--dx-sugar': dxSugar, '--rot-sugar': rotSugar }}
+            >
+              {spreadAtual.map((numero, i) => (
+                <Pagina
+                  key={numero}
+                  tema={temaParaPagina}
+                  numero={numero}
+                  total={tema.totalPaginas}
+                  posicao={spreadAtual.length === 1 ? 'unica' : i === 0 ? 'esquerda' : 'direita'}
+                  aoAmpliar={() => handleAmpliar(spreadAtual)}
+                />
+              ))}
+            </div>
           )}
         </motion.div>
       </AnimatePresence>
 
       <Controles onAnterior={voltar} onProximo={avancar} podeAnterior={podeVoltar} podeProximo={podeAvancar} />
 
-      <Progresso total={spreads.length} atual={posicaoVisual} corDestaque={tema.corDestaque} />
+      <Progresso total={spreads.length} atual={indice} corDestaque={temaVisual.corDestaque} />
 
-      {chegouAoFim && !animacaoCartao && !bloqueado && (
+      {(naPortaDoWormholeIndo || naPortaDoWormholeVoltando) && !bloqueado && !animacaoCruzamento && (
         <p className="text-sm opacity-60">Passe o mouse no portal ao lado e clique pra atravessar.</p>
       )}
     </div>

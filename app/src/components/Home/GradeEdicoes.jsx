@@ -1,22 +1,29 @@
 import { motion } from 'framer-motion'
-import { caminhoPagina } from '../../data/revista.js'
 import { EDICOES_ANTERIORES } from '../../data/edicoesAnteriores.js'
 
-// Cards sem link (aria-disabled, sem cursor de clique): não há edições
-// anteriores de verdade ainda — a capa reaproveita o placeholder do adulto
-// (pag-01) em tons de cinza só pra preencher a grade visualmente.
-function CardEdicao({ numero, data, titulo }) {
+// Cards sem link (aria-disabled, sem cursor de clique): as edições ainda não
+// existem de verdade, só a arte das capas (fornecida pelo cliente) — as duas
+// metades (adulto + infanto-juvenil) entram lado a lado, como um spread só,
+// reproduzindo a ideia do tête-bêche igual ao resto do site. Em tons de
+// cinza + selo "Em breve" pra deixar claro que não dá pra abrir ainda.
+function CardEdicao({ numero, data, titulo, capaAdulto, capaInfantil }) {
   return (
     <div
       aria-disabled="true"
       className="flex flex-col items-center gap-2 rounded-lg border border-white/10 bg-white/5 p-3 text-center opacity-70 shadow-lg shadow-black/40"
     >
-      <div className="relative">
+      <div className="relative flex w-full">
         <img
-          src={caminhoPagina('adulto', 1)}
+          src={capaAdulto}
           alt=""
           aria-hidden="true"
-          className="aspect-[210/297] w-full grayscale object-cover opacity-60 sm:w-40"
+          className="aspect-[210/297] w-1/2 grayscale object-cover opacity-60"
+        />
+        <img
+          src={capaInfantil}
+          alt=""
+          aria-hidden="true"
+          className="aspect-[210/297] w-1/2 grayscale object-cover opacity-60"
         />
         <span className="absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] tracking-wide text-white uppercase">
           Em breve

@@ -22,6 +22,8 @@ Ambos devem terminar sem erro.
 ---
 
 ## 1. Home (`/`)
+> Nota: os itens abaixo descrevem a tela dividida adulto/infanto-juvenil, que hoje mora em `/edicao/atual` — a Home (`/`) virou um catálogo (banner da edição atual + grade de edições anteriores, ver `PROGRESSO.md`). Teste os itens abaixo em `/edicao/atual`.
+- [ ] Na Home (`/`), a seção "Edições anteriores" mostra 4 cards com capas reais (adulto + infanto-juvenil lado a lado, como um spread), em cinza/opacidade reduzida, com o selo "Em breve" — sem link, não clicáveis.
 - [ ] A tela abre dividida: lado escuro (Adulto) e lado claro/creme (Infantil), com a **capa real** de cada lado (imagem da página 1).
 - [ ] No celular/janela estreita, a divisão vira em cima/embaixo em vez de lado a lado.
 - [ ] Passar o mouse em cima de um lado expande ele levemente.
@@ -58,12 +60,18 @@ Ambos devem terminar sem erro.
 - [ ] A galeria de zoom (item 3), quando bloqueado, não deve ter páginas bloqueadas acessíveis via as setas de navegação do PhotoSwipe.
 
 ## 5. Wormhole / Portal (precisa estar assinante — ver item 6)
-- [ ] Navegue até a última página de um tema: aparece o **spread real** do meio da revista (as duas artes do buraco negro, adulto e infantil, lado a lado) como se fossem uma imagem só.
-- [ ] Passar o mouse por cima faz as duas páginas girarem juntas (não cada uma separada).
-- [ ] Clicar dispara a travessia: o mesmo spread gira (~1,5 volta, termina de cabeça pra baixo) e desliza pra **direita** até sair da tela, enquanto o fundo muda de cor.
-- [ ] A travessia funciona nos dois sentidos (adulto → infantil e infantil → adulto) — em ambos os casos sai pela direita.
-- [ ] Ao terminar, você cai no **meio** do outro tema (não na capa dele).
-- [ ] A animação deve tocar completa mesmo com "reduzir movimento" ativado no sistema operacional (essa preferência foi removida do site de propósito — testar não é sinal de bug).
+
+Cada tema agora é a revista inteira (58 páginas, extraídas de um PDF próprio por lado — `reversositeADULTOS.pdf`/`reversositeINFANTOJUVENIL.pdf`), com o wormhole no **meio** da leitura, não mais no fim.
+
+- [ ] Avançando normalmente (seta/teclado/swipe) a partir da capa, por volta do 15º spread aparece a arte do wormhole (buraco negro/nebulosa) e o **botão do portal** surge na lateral **direita**.
+- [ ] A seta de "próxima página" fica desabilitada nesse ponto — só dá pra avançar clicando no botão do portal.
+- [ ] Passar o mouse no botão faz o spread "tremer" (resistindo).
+- [ ] Clicar dispara a animação de sucção: o spread sai de tela na direção do botão, e o próximo spread (a mesma arte do wormhole, agora do lado do outro tema) entra vindo do lado oposto — junto com a troca de fundo/cores pro visual do outro tema.
+- [ ] Nesse novo spread (pós-travessia), aparece um **segundo botão do portal, espelhado à esquerda**, pra voltar — clicar nele desfaz a travessia (volta ao spread anterior e ao visual original).
+- [ ] Continuando a avançar depois da travessia: a **capa do outro tema** aparece sozinha logo em seguida (antes dos anúncios/editorial/matérias) — não mais só no final.
+- [ ] A leitura termina na última matéria do outro tema (não repete a capa de novo no fim).
+- [ ] O mesmo fluxo funciona nos dois sentidos (adulto → infanto-juvenil e infanto-juvenil → adulto).
+- [ ] Enquanto bloqueado pelo paywall, nenhum dos dois botões do portal aparece.
 
 ## 6. Auth mock (login, assinatura, conta)
 - [ ] Ir em `/login`, tentar um e-mail/senha errado → mensagem de erro aparece.
@@ -82,7 +90,6 @@ Ambos devem terminar sem erro.
 ---
 
 ## Limitações conhecidas (não são bugs)
-- **Lado infantil só tem 7 páginas** (capa + 5 de conteúdo + portal) — o cliente ainda não terminou o resto dessa metade da revista.
-- **Conteúdo pode mudar**: nem o lado adulto (26 páginas) tem confirmação de que está 100% completo — pode ser re-extraído se o cliente mandar uma versão nova do PDF.
+- **Conteúdo pode mudar**: os dois lados (58 páginas cada) podem ser re-extraídos se o cliente mandar uma versão nova dos PDFs (`reversositeADULTOS.pdf`/`reversositeINFANTOJUVENIL.pdf`).
 - **Fase 9 (bônus, trocar auth mock por Supabase)** não foi implementada — depende de o usuário decidir se vale a pena e fornecer credenciais de um projeto Supabase real.
 - **3 ideias de refinação visual ainda não implementadas**: ilustrações flutuando de forma mais elaborada, animação de "criança correndo" no lado infantil, e deixar a seleção da Home mais "menu de jogo" (tipo Hearthstone). Ver `PROGRESSO.md` pra detalhes e opções de tecnologia levantadas.

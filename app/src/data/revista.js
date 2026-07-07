@@ -4,7 +4,7 @@ export const TEMAS = {
   adulto: {
     tema: 'adulto',
     titulo: 'Lado Adulto',
-    totalPaginas: 26,
+    totalPaginas: 58,
     corFundo: '#0a0a12',
     corDestaque: '#7e14ff',
     corTexto: '#ffffff',
@@ -12,7 +12,7 @@ export const TEMAS = {
   infantil: {
     tema: 'infantil',
     titulo: 'Lado Infanto-Juvenil',
-    totalPaginas: 7,
+    totalPaginas: 58,
     corFundo: '#fff8f0',
     corDestaque: '#fb8500',
     corTexto: '#000000',
